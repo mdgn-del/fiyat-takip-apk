@@ -56,7 +56,7 @@ jobs:
               # add dependency
               if 'desugar_jdk_libs' not in s:
                   # 2.0.3 is compatible with AGP 7.3+ (Flutter 3.22 default)
-                  dep = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.3")' if name.endswith('.kts') else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.3'"
+                  dep = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.2")' if name.endswith('.kts') else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.2'"
                   # prefer the app dependencies block (usually last)
                   matches = list(re.finditer(r'dependencies\s*\{', s))
                   if matches:
@@ -75,6 +75,16 @@ jobs:
               if s2 != s:
                   s = s2
                   changed = True
+
+              # disable lint vital release (avoids CI D8/lint toolchain crashes)
+              if 'checkReleaseBuilds' not in s:
+                  if name.endswith('.kts'):
+                      lint_block = "android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }"
+                  else:
+                      lint_block = "android {\n    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }"
+                  if 'android {' in s:
+                      s = s.replace('android {', lint_block, 1)
+                      changed = True
 
               if changed:
                   p.write_text(s)
