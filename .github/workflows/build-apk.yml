@@ -36,32 +36,51 @@ jobs:
       - name: Enable core library desugaring (for flutter_local_notifications)
         run: |
           python3 - <<'PY'
-          import pathlib
-          for name in ['android/app/build.gradle', 'android/app/build.gradle.kts']:
-            p = pathlib.Path(name)
-            if not p.exists():
-              continue
-            s = p.read_text()
-            if 'coreLibraryDesugaringEnabled' not in s:
-              if 'compileOptions {' in s:
-                if name.endswith('.kts'):
-                  s = s.replace('compileOptions {', "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", 1)
-                else:
-                  s = s.replace('compileOptions {', "compileOptions {\n        coreLibraryDesugaringEnabled true", 1)
-            dep = "coreLibraryDesugaring(\"com.android.tools:desugar_jdk_libs:2.0.4\")" if name.endswith('.kts') else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'"
-            if 'desugar_jdk_libs' not in s:
-              if 'dependencies {' in s:
-                s = s.replace('dependencies {', "dependencies {\n    " + dep, 1)
-            # ensure minSdk 21
-            if 'minSdk' in s:
-              import re
-              def repl(m):
-                val = int(m.group(2))
-                return m.group(1) + str(max(val, 21))
-              s = re.sub(r'(minSdk\s*=?\s*)(\d+)', repl, s, count=1)
-              s = re.sub(r'(minSdkVersion\s+)(\d+)', repl, s, count=1)
-            p.write_text(s)
-            print('patched', name)
+          from pathlib import Path
+          import re
+
+          for name in ['android/app/build.gradle.kts', 'android/app/build.gradle']:
+              p = Path(name)
+              if not p.exists():
+                  continue
+              s = p.read_text()
+              changed = False
+
+              # enable desugaring flag
+              if 'isCoreLibraryDesugaringEnabled' not in s and 'coreLibraryDesugaringEnabled' not in s:
+                  if 'compileOptions {' in s:
+                      flag = 'isCoreLibraryDesugaringEnabled = true' if name.endswith('.kts') else 'coreLibraryDesugaringEnabled true'
+                      s = s.replace('compileOptions {', 'compileOptions {\n        ' + flag, 1)
+                      changed = True
+
+              # add dependency
+              if 'desugar_jdk_libs' not in s:
+                  dep = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")' if name.endswith('.kts') else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
+                  # prefer the app dependencies block (usually last)
+                  matches = list(re.finditer(r'dependencies\s*\{', s))
+                  if matches:
+                      pos = matches[-1].end()
+                      s = s[:pos] + '\n    ' + dep + s[pos:]
+                      changed = True
+                  else:
+                      s += '\n\ndependencies {\n    ' + dep + '\n}\n'
+                      changed = True
+
+              # ensure minSdk >= 21
+              def bump(m):
+                  return m.group(1) + str(max(int(m.group(2)), 21))
+              s2 = re.sub(r'(minSdk\s*=\s*)(\d+)', bump, s, count=1)
+              s2 = re.sub(r'(minSdkVersion\s+)(\d+)', bump, s2, count=1)
+              if s2 != s:
+                  s = s2
+                  changed = True
+
+              if changed:
+                  p.write_text(s)
+              print('===', name, 'changed=', changed)
+              for i, line in enumerate(s.splitlines(), 1):
+                  if 'desugar' in line.lower() or 'minSdk' in line:
+                      print(f'{i}: {line}')
           PY
 
       - name: Install dependencies
