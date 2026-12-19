@@ -105,7 +105,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Text('Kaynaklar (izinli API / endpoint)', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           const Text(
-            'Her kaynak için izinli arama endpoint’iniz varsa girin. Endpoint boşsa o kaynak canlı arama yapmaz (manuel link ekleyebilirsiniz). API key opsiyoneldir.',
+            'Varsayılan modda uygulama kaynağı doğrudan aramayı dener (API anahtarı zorunlu değil). Eğer bir kaynak engellerse veya daha stabil olsun isterseniz buraya izinli endpoint/API key girebilirsiniz. Endpoint boşsa doğrudan deneme modu kullanılır.',
             style: TextStyle(fontSize: 12),
           ),
           const SizedBox(height: 8),

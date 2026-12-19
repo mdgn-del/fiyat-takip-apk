@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:collection/collection.dart';
+import 'package:html/parser.dart' as html_parser;
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/database.dart';
@@ -241,24 +245,142 @@ class TrackingService {
 
   Future<SearchResult?> _refreshOffer(Offer offer, String productName) async {
     final adapter = adapters.firstWhereOrNull((a) => a.id == offer.source);
-    if (adapter == null) {
-      return SearchResult(source: offer.source, title: offer.title, price: offer.lastPrice, currency: offer.currency, url: offer.url, seller: offer.seller);
+    SearchResult? match;
+    if (adapter != null && settings.isSourceEnabled(adapter.id)) {
+      try {
+        final results = await adapter.search(productName, settings);
+        if (results.isNotEmpty) {
+          match = results.firstWhereOrNull((r) => _normUrl(r.url) == _normUrl(offer.url));
+          match ??= results.firstWhereOrNull((r) => _similar(r.title, offer.title));
+          match ??= results.first;
+        }
+      } catch (_) {}
     }
-    if (!settings.isSourceEnabled(adapter.id)) {
-      return SearchResult(source: offer.source, title: offer.title, price: offer.lastPrice, currency: offer.currency, url: offer.url, seller: offer.seller);
-    }
-    try {
-      final results = await adapter.search(productName, settings);
-      if (results.isEmpty) {
-        return SearchResult(source: offer.source, title: offer.title, price: offer.lastPrice, currency: offer.currency, url: offer.url, seller: offer.seller);
+
+    // Fallback: fetch product page directly (works for manual links / when search is blocked)
+    if ((match == null || match.price == null) && offer.url.isNotEmpty) {
+      final direct = await _fetchPriceFromProductPage(offer.url);
+      if (direct != null) {
+        return SearchResult(
+          source: offer.source,
+          title: (match?.title.isNotEmpty == true ? match!.title : offer.title),
+          price: direct,
+          currency: match?.currency ?? offer.currency,
+          url: (match?.url.isNotEmpty == true ? match!.url : offer.url),
+          seller: match?.seller ?? offer.seller,
+        );
       }
-      SearchResult? match = results.firstWhereOrNull((r) => _normUrl(r.url) == _normUrl(offer.url));
-      match ??= results.firstWhereOrNull((r) => _similar(r.title, offer.title));
-      match ??= results.first;
-      return match;
-    } catch (_) {
-      return SearchResult(source: offer.source, title: offer.title, price: offer.lastPrice, currency: offer.currency, url: offer.url, seller: offer.seller);
     }
+
+    return match ?? SearchResult(source: offer.source, title: offer.title, price: offer.lastPrice, currency: offer.currency, url: offer.url, seller: offer.seller);
+  }
+
+  Future<double?> _fetchPriceFromProductPage(String url) async {
+    try {
+      final uri = Uri.tryParse(url);
+      if (uri == null) return null;
+      final resp = await http.get(uri, headers: const {
+        'User-Agent': 'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36',
+        'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.7,en;q=0.6',
+      }).timeout(const Duration(seconds: 15));
+      if (resp.statusCode < 200 || resp.statusCode >= 300) return null;
+      final body = resp.body;
+      final doc = html_parser.parse(body);
+
+      // meta tags
+      for (final sel in [
+        'meta[property="product:price:amount"]',
+        'meta[property="og:price:amount"]',
+        'meta[itemprop="price"]',
+        'meta[name="price"]',
+      ]) {
+        final el = doc.querySelector(sel);
+        final v = el?.attributes['content'];
+        final p = _toDouble(v);
+        if (p != null && p > 0) return p;
+      }
+
+      // JSON-LD
+      for (final s in doc.querySelectorAll('script[type="application/ld+json"]')) {
+        try {
+          final decoded = json.decode(s.text);
+          final p = _priceFromJsonLd(decoded);
+          if (p != null && p > 0) return p;
+        } catch (_) {}
+      }
+
+      // common selectors
+      for (final sel in ['.prc-dsc', '.product-price', '[class*=price]']) {
+        final t = doc.querySelector(sel)?.text;
+        final p = _toDouble(t);
+        if (p != null && p > 0 && p < 10000000) return p;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  double? _priceFromJsonLd(dynamic node) {
+    if (node is List) {
+      for (final e in node) {
+        final p = _priceFromJsonLd(e);
+        if (p != null) return p;
+      }
+    } else if (node is Map) {
+      final m = node.map((k, v) => MapEntry(k.toString(), v));
+      // offers.price / offers.lowPrice
+      final offers = m['offers'];
+      if (offers != null) {
+        final p = _priceFromJsonLd(offers);
+        if (p != null) return p;
+      }
+      for (final k in ['price', 'lowPrice', 'highPrice', 'salePrice']) {
+        if (m.containsKey(k)) {
+          final p = _toDouble(m[k]);
+          if (p != null) return p;
+        }
+      }
+      for (final v in m.values) {
+        if (v is Map || v is List) {
+          final p = _priceFromJsonLd(v);
+          if (p != null) return p;
+        }
+      }
+    }
+    return null;
+  }
+
+  double? _toDouble(dynamic v) {
+    if (v == null) return null;
+    if (v is num) return v.toDouble();
+    var s = v.toString().trim();
+    if (s.isEmpty) return null;
+    s = s.replaceAll(RegExp(r'[^0-9,\.\s]'), '').replaceAll(' ', '');
+    if (s.isEmpty) return null;
+    final hasComma = s.contains(',');
+    final hasDot = s.contains('.');
+    if (hasComma && hasDot) {
+      if (s.lastIndexOf(',') > s.lastIndexOf('.')) {
+        s = s.replaceAll('.', '').replaceAll(',', '.');
+      } else {
+        s = s.replaceAll(',', '');
+      }
+    } else if (hasComma) {
+      final parts = s.split(',');
+      if (parts.length == 2 && parts[1].length <= 2) {
+        s = s.replaceAll(',', '.');
+      } else {
+        s = s.replaceAll(',', '');
+      }
+    } else if (hasDot) {
+      final parts = s.split('.');
+      if (!(parts.length == 2 && parts[1].length <= 2)) {
+        final last = parts.last;
+        if (last.length == 3) s = s.replaceAll('.', '');
+      }
+    }
+    return double.tryParse(s);
   }
 
   bool _similar(String a, String b) {

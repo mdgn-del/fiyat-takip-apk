@@ -44,7 +44,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       _results = results;
       _searching = false;
       _info = results.isEmpty
-          ? 'Sonuç bulunamadı. Ayarlar > Kaynaklar bölümünden izinli API/endpoint girin. Yine de ürünü ekleyip endpointleri sonra yapılandırabilirsiniz.'
+          ? 'Doğrudan aramada sonuç bulunamadı (siteler bot koruması koyabilir). Manuel link ekleyebilir veya Ayarlar’dan izinli endpoint girerseniz daha stabil çalışır.'
           : 'Takibe almak istediğiniz eşleşmeleri seçin (yanlış ürünleri işaretlemeyin).';
       // preselect cheapest per source
       final seenSources = <String>{};
@@ -159,7 +159,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
             }),
           const SizedBox(height: 16),
           const Text(
-            'Not: Gerçek arama sonuçları için Ayarlar ekranından kaynaklara izinli endpoint/API bilgisi girmeniz gerekir. Endpoint yoksa ürün yine de kaydedilir; daha sonra kaynak yapılandırıp "Şimdi kontrol et" ile fiyatlar çekilir.',
+            'Not: Uygulama önce kaynakları doğrudan aramayı dener (API zorunlu değil). Bazı siteler bot koruması uygulayabilir; bu durumda manuel ürün linki ekleyin veya Ayarlar’dan izinli endpoint girin.',
             style: TextStyle(fontSize: 12),
           ),
         ],

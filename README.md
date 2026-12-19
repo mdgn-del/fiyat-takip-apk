@@ -12,13 +12,11 @@
 - En uygun fiyat değişince veya hedef fiyat altına düşünce bildirim
 - Takipten kaldırana kadar aktif izleme
 
-## Önemli not (gerçekçilik ve izinler)
-Trendyol, Hepsiburada, n11, Amazon ve Pazarama için herkese açık, ücretsiz ve sınırsız bir fiyat arama API’si genelde bulunmaz. Bu yüzden:
-- **Varsayılan olarak adapter'lar "demo/manuel yapılandırma" modundadır.**
-- Gerçek canlı arama için ilgili kaynağın **izinli API/partner erişimi** veya size sağlanan uç nokta bilgisi gerekir.
-- Her kaynağın kullanım şartlarına uyun. İzinsiz scraping kırılgan olabilir ve engellenebilir.
-
-Uygulama, kaynakları kapatıp açabilmeniz ve her kaynak için endpoint/API key girmeniz için **Ayarlar** ekranı içerir. Böylece izinli erişiminiz olan kaynakları aktif edebilirsiniz.
+## Önemli not (gerçekçilik)
+- Uygulama **API anahtarı zorunlu olmadan** çalışır: varsayılan olarak kaynakların arama sayfalarını doğrudan çekip sonuçları ayrıştırmayı dener.
+- Trendyol/Hepsiburada/n11/Amazon/Pazarama gibi siteler bot koruması, dinamik içerik veya sayfa yapısı değişikliği uygulayabilir. Bu yüzden doğrudan arama bazı kaynaklarda bazen boş dönebilir.
+- En stabil yol (opsiyonel): Ayarlar’dan izinli bir endpoint/API eklerseniz uygulama onu kullanır.
+- Manuel link ekleme de desteklenir; eklediğiniz ürün linkleri periyodik kontrol edilip fiyat geçmişi tutulabilir.
 
 ## Kurulum (yerelde)
 ```bash
