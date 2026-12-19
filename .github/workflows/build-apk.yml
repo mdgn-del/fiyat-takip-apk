@@ -55,7 +55,8 @@ jobs:
 
               # add dependency
               if 'desugar_jdk_libs' not in s:
-                  dep = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")' if name.endswith('.kts') else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
+                  # 2.0.3 is compatible with AGP 7.3+ (Flutter 3.22 default)
+                  dep = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.3")' if name.endswith('.kts') else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.3'"
                   # prefer the app dependencies block (usually last)
                   matches = list(re.finditer(r'dependencies\s*\{', s))
                   if matches:
