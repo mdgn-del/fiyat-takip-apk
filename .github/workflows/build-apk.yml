@@ -33,7 +33,7 @@ jobs:
           # Restore project-customized files (flutter create may overwrite defaults)
           git checkout -- lib pubspec.yaml analysis_options.yaml README.md .gitignore android/app/src/main/AndroidManifest.xml
 
-      - name: Enable core library desugaring (for flutter_local_notifications)
+      - name: Patch Android Gradle (desugaring + stable release build)
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -45,19 +45,18 @@ jobs:
                   continue
               s = p.read_text()
               changed = False
+              kts = name.endswith('.kts')
 
               # enable desugaring flag
               if 'isCoreLibraryDesugaringEnabled' not in s and 'coreLibraryDesugaringEnabled' not in s:
                   if 'compileOptions {' in s:
-                      flag = 'isCoreLibraryDesugaringEnabled = true' if name.endswith('.kts') else 'coreLibraryDesugaringEnabled true'
+                      flag = 'isCoreLibraryDesugaringEnabled = true' if kts else 'coreLibraryDesugaringEnabled true'
                       s = s.replace('compileOptions {', 'compileOptions {\n        ' + flag, 1)
                       changed = True
 
               # add dependency
               if 'desugar_jdk_libs' not in s:
-                  # 2.0.3 is compatible with AGP 7.3+ (Flutter 3.22 default)
-                  dep = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.2")' if name.endswith('.kts') else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.2'"
-                  # prefer the app dependencies block (usually last)
+                  dep = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.2")' if kts else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.2'"
                   matches = list(re.finditer(r'dependencies\s*\{', s))
                   if matches:
                       pos = matches[-1].end()
@@ -76,9 +75,9 @@ jobs:
                   s = s2
                   changed = True
 
-              # disable lint vital release (avoids CI D8/lint toolchain crashes)
+              # disable lint vital release
               if 'checkReleaseBuilds' not in s:
-                  if name.endswith('.kts'):
+                  if kts:
                       lint_block = "android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }"
                   else:
                       lint_block = "android {\n    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }"
@@ -86,11 +85,35 @@ jobs:
                       s = s.replace('android {', lint_block, 1)
                       changed = True
 
+              # Force-disable minify/shrink for release to avoid CI R8 crashes.
+              if kts:
+                  s2 = re.sub(r'isMinifyEnabled\s*=\s*true', 'isMinifyEnabled = false', s)
+                  s2 = re.sub(r'isShrinkResources\s*=\s*true', 'isShrinkResources = false', s2)
+              else:
+                  s2 = re.sub(r'minifyEnabled\s+true', 'minifyEnabled false', s)
+                  s2 = re.sub(r'shrinkResources\s+true', 'shrinkResources false', s2)
+              if s2 != s:
+                  s = s2
+                  changed = True
+
+              # If release block exists but no minify flags, inject them.
+              if 'minifyEnabled' not in s and 'isMinifyEnabled' not in s:
+                  if kts:
+                      needle = 'release {'
+                      repl = 'release {\n            isMinifyEnabled = false\n            isShrinkResources = false'
+                  else:
+                      needle = 'release {'
+                      repl = 'release {\n            minifyEnabled false\n            shrinkResources false'
+                  if needle in s:
+                      s = s.replace(needle, repl, 1)
+                      changed = True
+
               if changed:
                   p.write_text(s)
               print('===', name, 'changed=', changed)
               for i, line in enumerate(s.splitlines(), 1):
-                  if 'desugar' in line.lower() or 'minSdk' in line:
+                  low = line.lower()
+                  if 'desugar' in low or 'minsdk' in low or 'minify' in low or 'shrinkresources' in low or 'checkreleasebuilds' in low:
                       print(f'{i}: {line}')
           PY
 
