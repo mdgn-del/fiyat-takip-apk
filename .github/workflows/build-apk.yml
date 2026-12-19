@@ -22,7 +22,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: '3.22.2'
+          flutter-version: '3.24.5'
 
       - name: Show Flutter version
         run: flutter --version
@@ -56,7 +56,7 @@ jobs:
 
               # add dependency
               if 'desugar_jdk_libs' not in s:
-                  dep = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.2")' if kts else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.2'"
+                  dep = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")' if kts else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'"
                   matches = list(re.finditer(r'dependencies\s*\{', s))
                   if matches:
                       pos = matches[-1].end()
