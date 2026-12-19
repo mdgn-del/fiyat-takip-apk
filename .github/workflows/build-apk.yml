@@ -1,0 +1,80 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.22.2'
+
+      - name: Show Flutter version
+        run: flutter --version
+
+      - name: Create Flutter platform scaffolding
+        run: |
+          flutter create --platforms=android --org com.fiyattakip --project-name fiyat_takip .
+          # Restore project-customized files (flutter create may overwrite defaults)
+          git checkout -- lib pubspec.yaml analysis_options.yaml README.md .gitignore android/app/src/main/AndroidManifest.xml
+
+      - name: Enable core library desugaring (for flutter_local_notifications)
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          for name in ['android/app/build.gradle', 'android/app/build.gradle.kts']:
+            p = pathlib.Path(name)
+            if not p.exists():
+              continue
+            s = p.read_text()
+            if 'coreLibraryDesugaringEnabled' not in s:
+              if 'compileOptions {' in s:
+                if name.endswith('.kts'):
+                  s = s.replace('compileOptions {', "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", 1)
+                else:
+                  s = s.replace('compileOptions {', "compileOptions {\n        coreLibraryDesugaringEnabled true", 1)
+            dep = "coreLibraryDesugaring(\"com.android.tools:desugar_jdk_libs:2.0.4\")" if name.endswith('.kts') else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'"
+            if 'desugar_jdk_libs' not in s:
+              if 'dependencies {' in s:
+                s = s.replace('dependencies {', "dependencies {\n    " + dep, 1)
+            # ensure minSdk 21
+            if 'minSdk' in s:
+              import re
+              def repl(m):
+                val = int(m.group(2))
+                return m.group(1) + str(max(val, 21))
+              s = re.sub(r'(minSdk\s*=?\s*)(\d+)', repl, s, count=1)
+              s = re.sub(r'(minSdkVersion\s+)(\d+)', repl, s, count=1)
+            p.write_text(s)
+            print('patched', name)
+          PY
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze (non-blocking)
+        run: flutter analyze || true
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fiyat-takip-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
