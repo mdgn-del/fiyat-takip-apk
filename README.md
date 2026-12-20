@@ -3,7 +3,8 @@
 Ürün adını yazarak desteklenen kaynaklarda fiyat takibi yapan, fiyat geçmişini (7 gün / 30 gün en düşük) tutan ve Android local bildirim gönderen Flutter uygulaması.
 
 ## Özellikler
-- Ürün adını girerek takip ekleme
+- **Link ile takip (önerilen):** Ürün linkini yapıştırın, uygulama siteyi tespit edip fiyatı okumaya çalışır.
+- Ürün adıyla kaynaklarda arama (yedek yöntem)
 - Kaynaklarda arama (adapter mimarisi): Trendyol, Hepsiburada, n11, Amazon, Pazarama
 - Eşleşme seçimi (yanlış ürünleri eleme)
 - Periyodik arka plan kontrol (Workmanager)

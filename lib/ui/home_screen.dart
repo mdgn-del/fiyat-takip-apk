@@ -96,7 +96,7 @@ class _HomeScreenState extends State<HomeScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
           final changed = await Navigator.of(context).push<bool>(
-            MaterialPageRoute(builder: (_) => AddProductScreen(db: widget.db, tracking: widget.tracking)),
+            MaterialPageRoute(builder: (_) => AddProductScreen(tracking: widget.tracking)),
           );
           if (changed == true) await _load();
         },

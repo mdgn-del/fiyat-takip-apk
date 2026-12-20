@@ -114,6 +114,57 @@ class TrackingService {
     }
   }
 
+  String detectSource(String url) {
+    final u = Uri.tryParse(url);
+    final host = (u?.host ?? '').toLowerCase();
+    if (host.contains('trendyol')) return 'trendyol';
+    if (host.contains('hepsiburada')) return 'hepsiburada';
+    if (host.contains('n11')) return 'n11';
+    if (host.contains('amazon')) return 'amazon';
+    if (host.contains('pazarama')) return 'pazarama';
+    return 'diger';
+  }
+
+  Future<({double? price, String? title})> fetchFromLink(String url) async {
+    try {
+      final uri = Uri.tryParse(url);
+      if (uri == null) return (price: null, title: null);
+      final resp = await http.get(uri, headers: const {
+        'User-Agent': 'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36',
+        'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.7,en;q=0.6',
+      }).timeout(const Duration(seconds: 15));
+      if (resp.statusCode < 200 || resp.statusCode >= 300) return (price: null, title: null);
+      final doc = html_parser.parse(resp.body);
+      String? title = doc.querySelector('meta[property="og:title"]')?.attributes['content'];
+      title ??= doc.querySelector('meta[name="twitter:title"]')?.attributes['content'];
+      title ??= doc.querySelector('h1')?.text;
+      title ??= doc.title;
+      final price = _extractPriceFromHtml(doc);
+      return (price: price, title: (title ?? '').trim().isEmpty ? null : title?.trim());
+    } catch (_) {
+      return (price: null, title: null);
+    }
+  }
+
+  Future<Product> addProductFromLink({
+    required String name,
+    required String url,
+    double? targetPrice,
+    double? initialPrice,
+    String? source,
+  }) async {
+    final product = await addProduct(name, targetPrice: targetPrice);
+    if (product.id == null) return product;
+    await addManualOffer(
+      productId: product.id!,
+      source: source ?? detectSource(url),
+      title: name,
+      url: url,
+      price: initialPrice,
+    );
+    return product;
+  }
+
   Future<TrackingResultSummary> checkAllActiveProducts() async {
     final products = await db.getProducts(activeOnly: true);
     var checked = 0;
@@ -258,17 +309,22 @@ class TrackingService {
     }
 
     // Fallback: fetch product page directly (works for manual links / when search is blocked)
-    if ((match == null || match.price == null) && offer.url.isNotEmpty) {
-      final direct = await _fetchPriceFromProductPage(offer.url);
+    if (offer.url.isNotEmpty) {
+      final fromLink = await fetchFromLink(offer.url);
+      final direct = fromLink.price;
       if (direct != null) {
         return SearchResult(
           source: offer.source,
-          title: (match?.title.isNotEmpty == true ? match!.title : offer.title),
+          title: (fromLink.title != null && fromLink.title!.isNotEmpty) ? fromLink.title! : offer.title,
           price: direct,
-          currency: match?.currency ?? offer.currency,
-          url: (match?.url.isNotEmpty == true ? match!.url : offer.url),
-          seller: match?.seller ?? offer.seller,
+          currency: offer.currency,
+          url: offer.url,
+          seller: offer.seller,
         );
+      }
+      // If link worked partially (title only), keep it; otherwise keep any search match.
+      if (fromLink.title != null && fromLink.title!.isNotEmpty) {
+        return SearchResult(source: offer.source, title: fromLink.title!, price: match?.price ?? offer.lastPrice, currency: offer.currency, url: offer.url, seller: offer.seller);
       }
     }
 
