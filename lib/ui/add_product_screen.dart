@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/search_result.dart';
 import '../services/tracking_service.dart';
 
 class AddProductScreen extends StatefulWidget {

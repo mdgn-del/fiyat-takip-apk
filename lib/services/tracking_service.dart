@@ -138,7 +138,7 @@ class TrackingService {
       String? title = doc.querySelector('meta[property="og:title"]')?.attributes['content'];
       title ??= doc.querySelector('meta[name="twitter:title"]')?.attributes['content'];
       title ??= doc.querySelector('h1')?.text;
-      title ??= doc.title;
+      title ??= doc.querySelector('title')?.text;
       final price = _extractPriceFromHtml(doc);
       return (price: price, title: (title ?? '').trim().isEmpty ? null : title?.trim());
     } catch (_) {
@@ -329,6 +329,30 @@ class TrackingService {
     }
 
     return match ?? SearchResult(source: offer.source, title: offer.title, price: offer.lastPrice, currency: offer.currency, url: offer.url, seller: offer.seller);
+  }
+
+  double? _extractPriceFromHtml(dynamic doc) {
+    for (final sel in [
+      'meta[property="product:price:amount"]',
+      'meta[property="og:price:amount"]',
+      'meta[itemprop="price"]',
+      'meta[name="price"]',
+    ]) {
+      final el = doc.querySelector(sel);
+      final p = _toDouble(el?.attributes['content']);
+      if (p != null && p > 0) return p;
+    }
+    for (final s in doc.querySelectorAll('script[type="application/ld+json"]')) {
+      try {
+        final p = _priceFromJsonLd(json.decode(s.text));
+        if (p != null && p > 0) return p;
+      } catch (_) {}
+    }
+    for (final sel in ['.prc-dsc', '.product-price', '[class*=price]', '[class*=price] span']) {
+      final p = _toDouble(doc.querySelector(sel)?.text);
+      if (p != null && p > 0 && p < 10000000) return p;
+    }
+    return null;
   }
 
   Future<double?> _fetchPriceFromProductPage(String url) async {
